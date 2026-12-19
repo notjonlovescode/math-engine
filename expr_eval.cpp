@@ -34,7 +34,7 @@ void print_token_type(token &t)
         cout << "404" << endl;
 }
 // creates tokens from string 
-vector<token> tokenize(string &expr)
+vector<token> tokenize(const string &expr)
 {
     vector<token> tokenized;
     size_t i = 0;
@@ -151,7 +151,7 @@ bool right_associative(token &ch)
 }
 
 // shunting yard algorithm
-vector<token> topostfix(vector<token> &infix)
+vector<token> topostfix(const vector<token> &infix)
 {
     vector<token> output;
     stack<token> ops;
@@ -217,8 +217,10 @@ vector<token> topostfix(vector<token> &infix)
     return output;
 }
 
-double evalpostfix(vector<token> &postfix, double x = 0)
+double evaluate(const string &s, double x = 0.0)
 {
+
+    vector<token> postfix = topostfix(tokenize(s));
     stack<token> st;
     for(token po : postfix)
     {
@@ -296,4 +298,5 @@ double evalpostfix(vector<token> &postfix, double x = 0)
     }
         
 }
+
 
