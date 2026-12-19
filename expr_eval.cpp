@@ -4,24 +4,41 @@
 #include <stdexcept>
 #include <stack>
 #include <cmath>
+#include <cctype>
 
 using namespace std;
 
 // token for num, operator, (, )
 struct token{
-    enum class Type{Number, Operator, Open_bracket, Close_bracket, Variable};
+    enum class Type{Number, Operator, Open_bracket, Close_bracket, Variable, Unary_operator};
     Type type;
     double value = 0;
     char op = '\0';
 
 };
 
-// creates tokens from string
+void print_token_type(token &t)
+{
+    
+    if(t.type == token::Type::Number)
+        cout << "number" << endl;
+    else if(t.type == token::Type::Operator)
+        cout << "operator" << endl;
+    else if(t.type == token::Type::Open_bracket)
+        cout << "Open bracket" << endl;
+    else if(t.type == token::Type::Close_bracket)
+        cout << "Close bracket" << endl;
+    else if(t.type == token::Type::Variable)
+        cout << "Variable" << endl;
+    else
+        cout << "404" << endl;
+}
+// creates tokens from string 
 vector<token> tokenize(string &expr)
 {
     vector<token> tokenized;
     size_t i = 0;
-    while(i < expr.size())
+    while(i < expr.size()) // don't forgot to manually do i++
     {
         if(isspace(expr[i]))
         {
@@ -31,16 +48,40 @@ vector<token> tokenize(string &expr)
         // change here to add multi-variable
         else if(expr[i] == 'x')
         {
+            // coeff and vari multiplication implicit
+            if(!tokenized.empty() && (tokenized[tokenized.size() - 1].type == token::Type::Number ||  tokenized[tokenized.size() - 1].type == token::Type::Close_bracket))
+                tokenized.push_back({token::Type::Operator, 0, '*'});
             tokenized.push_back({token::Type::Variable, 0, '\0'});
             i++;
+        } 
+        else if(expr[i] == '+' || expr[i] == '-')
+        {
+            if(tokenized.empty() || tokenized[tokenized.size() - 1].type == token::Type::Operator ||
+                tokenized[tokenized.size() - 1].type == token::Type::Unary_operator ||
+                tokenized[tokenized.size() - 1].type == token::Type::Open_bracket)
+                tokenized.push_back({token::Type::Unary_operator, 0, expr[i]});
+            else
+                tokenized.push_back({token::Type::Operator, 0, expr[i]});
+            
+            i++;
         }
-        else if(expr[i] == '+' || expr[i] == '-' || expr[i] == '*' || expr[i] == '/' || expr[i] == '^')
+        else if(expr[i] == '*' || expr[i] == '/' || expr[i] == '^')
         {
             tokenized.push_back({token::Type::Operator, 0, expr[i]});
             i++;
         }
         else if(expr[i] == '(')
         {
+            
+            // bracket multiplication
+            if(!tokenized.empty() && 
+            ((tokenized[tokenized.size() - 1].type != token::Type::Operator) && 
+                (tokenized[tokenized.size() - 1].type != token::Type::Unary_operator) && 
+            (tokenized[tokenized.size() - 1].type != token::Type::Open_bracket)))
+            {
+                tokenized.push_back({token::Type::Operator, 0, '*'});
+            }
+            
             tokenized.push_back({token::Type::Open_bracket, 0, '('});
             i++;
         }
@@ -62,6 +103,8 @@ vector<token> tokenize(string &expr)
                 }
                 numstr += expr[i++];
             }
+            if(!tokenized.empty() && tokenized[tokenized.size() - 1].type == token::Type::Close_bracket)
+                tokenized.push_back({token::Type::Operator, 0, '*'});
             tokenized.push_back({token::Type::Number, stod(numstr), '\0'});
         }
         else
@@ -71,29 +114,38 @@ vector<token> tokenize(string &expr)
     return tokenized;
 }
 // precedence
-int precedence(char &ops)
+int precedence(token &ops)
 {
-    switch(ops)
+    if(ops.type == token::Type::Operator)
     {
-        case '+': case '-':
-            return 1;
-            break;
-        case '*': case '/':
-            return 2;
-            break;
-        case '^':
-            return 3;
-            break;
-        default:
-            return -1;
-            break;
+        switch(ops.op)
+        {
+            case '+': case '-':
+                return 1;
+                break;
+            case '*': case '/':
+                return 2;
+                break;
+            case '^':
+                return 3;
+                break;
+            default:
+                return -1;
+                break;
+        }
     }
+    else if(ops.type == token::Type::Unary_operator)
+        return 4;
+    else
+        return -1;
 }
 
 // right associative
-bool right_associative(char &ch)
+bool right_associative(token &ch)
 {
-    if(ch == '^')
+    if(ch.op == '^')
+        return true;
+    else if(ch.type == token::Type::Unary_operator)
         return true;
     return false;
 }
@@ -110,17 +162,20 @@ vector<token> topostfix(vector<token> &infix)
         if(tok.type == token::Type::Number || tok.type == token::Type::Variable)
             output.push_back(tok);
         // higher or equal precedence ops -> output, lower precedenc ops -> ops
-        else if(tok.type == token::Type::Operator)
+        else if(tok.type == token::Type::Operator || tok.type == token::Type::Unary_operator)
         {
             while(!ops.empty() &&
-                tok.type == token::Type::Operator)
+                (tok.type == token::Type::Operator || tok.type == token::Type::Unary_operator))
             {
-                if(ops.top().type == token::Type::Operator && right_associative(tok.op) && precedence(ops.top().op) > precedence(tok.op))
+                // for right associative
+                if((ops.top().type == token::Type::Operator  || ops.top().type ==token::Type::Unary_operator) && 
+                    right_associative(tok) && precedence(ops.top()) > precedence(tok))
                 {
                     output.push_back(ops.top());
                     ops.pop(); 
                 }
-                else if(ops.top().type == token::Type::Operator &&  precedence(ops.top().op) >= precedence(tok.op) && !right_associative(tok.op))
+                else if((ops.top().type == token::Type::Operator || ops.top().type ==token::Type::Unary_operator )&&  
+                    precedence(ops.top()) >= precedence(tok) && !right_associative(tok))
                 {
                     output.push_back(ops.top());
                     ops.pop();
@@ -175,7 +230,6 @@ double evalpostfix(vector<token> &postfix, double x = 0)
         {
             st.push({token::Type::Number, x, '\0'});
         }
-            
         else if(po.type == token::Type::Operator)
         {
             if(st.size() < 2)
@@ -186,29 +240,50 @@ double evalpostfix(vector<token> &postfix, double x = 0)
             st.pop();
 
             double tmp = 0;
-            switch(po.op)
-            {
-                case '+':
-                    tmp = a + b;
-                    break;
-                case '-':
-                    tmp = a - b;
-                    break;
-                case '*':
-                    tmp = a * b;
-                    break;
-                case '/':
-                    if(b == 0)
-                        throw runtime_error(string("Division by 0"));
-                    tmp = a / b;
-                    break;
-                case '^':
-                    tmp = pow(a, b);
-                    break;
-                default:
-                    throw runtime_error(string("something is wrong"));
-                    break;
+            if (po.type == token::Type::Operator)
+            {    
+                switch(po.op)
+                {
+                    case '+':
+                        tmp = a + b;
+                        break;
+                    case '-':
+                        tmp = a - b;
+                        break;
+                    case '*':
+                        tmp = a * b;
+                        break;
+                    case '/':
+                        if(b == 0)
+                            throw runtime_error(string("Division by 0"));
+                        tmp = a / b;
+                        break;
+                    case '^':
+                        tmp = pow(a, b);
+                        break;
+                    default:
+                        throw runtime_error(string("something is wrong"));
+                        break;
+                }
             }
+            st.push({token::Type::Number, tmp, '\0'});
+        }
+        else if(po.type == token::Type::Unary_operator)
+        {
+            if(st.empty())
+                throw runtime_error(string("error"));
+
+            double tmp = 0;
+            double a = st.top().value;
+            st.pop();
+            
+            if(po.op == '+')
+                tmp = a;
+            else if(po.op == '-')
+                tmp = -a;
+            else
+                throw runtime_error(string("unknow unaray operator\n"));
+
             st.push({token::Type::Number, tmp, '\0'});
         }
     }
@@ -222,42 +297,3 @@ double evalpostfix(vector<token> &postfix, double x = 0)
         
 }
 
-int main()
-{
-    try{
-        string s;
-        cout << "Enter arthimetic: ";
-        getline(cin, s);
-        cout << s << endl;
-        vector<token> tk = tokenize(s);
-        cout << "Tokenize:" << endl;
-        for(token t : tk)
-        {
-            if(t.type == token::Type::Number)
-                cout << t.value << " ";
-            else if(t.type == token::Type::Variable)
-                cout << "x ";
-            else
-                cout << t.op << " ";
-        }
-
-        vector<token> postfix = topostfix(tk);
-        cout << "PostFix: " << endl;
-        for(token t : postfix)
-        {
-            if(t.type == token::Type::Number)
-                cout << t.value << " ";
-            else if(t.type == token::Type::Variable)
-                cout << "x ";
-            else
-                cout << t.op << " ";
-        }
-        cout << "Eval code: " << evalpostfix(postfix, 2) << endl;
-    }
-    catch(runtime_error &e){
-
-        cout << e.what() << endl;
-    }
-
-    return 0;
-}
